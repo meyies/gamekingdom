@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>KINGDOM LEGEND: BLADE & BEAST</title>
+    <link href="https://fonts.googleapis.com/css2?family=MedievalSharp&display=swap" rel="stylesheet">
+    <style>
+        body { margin: 0; background: #0a0a0a; color: #d4af37; font-family: 'MedievalSharp', cursive; overflow: hidden; display: flex; }
+        
+        #ui-panel { 
+            width: 280px; height: 100vh; 
+            background: linear-gradient(180deg, #2c1b10, #140a05);
+            border-right: 4px solid #d4af37; box-sizing: border-box;
+            padding: 20px; display: flex; flex-direction: column; align-items: center;
+            box-shadow: 5px 0 15px rgba(0,0,0,0.8);
+        }
+
+        .title-box { border: 2px solid #d4af37; padding: 10px; width: 100%; text-align: center; background: rgba(0,0,0,0.6); margin-bottom: 20px; border-radius: 5px; }
+        
+        .orb-box { display: flex; gap: 20px; margin-bottom: 30px; }
+        .orb { 
+            width: 80px; height: 80px; border-radius: 50%; border: 3px solid #d4af37; 
+            position: relative; overflow: hidden; background: #111; box-shadow: inset 0 0 15px #000;
+        }
+        .fill { position: absolute; bottom: 0; width: 100%; transition: height 0.4s cubic-bezier(0.17, 0.67, 0.83, 0.67); }
+        #hp-fill { background: radial-gradient(circle, #ff1a1a, #660000); box-shadow: 0 0 10px #ff0000; }
+        #mp-fill { background: radial-gradient(circle, #1a75ff, #001a66); box-shadow: 0 0 10px #0044ff; }
+        .orb-label { position: absolute; width: 100%; text-align: center; top: 28px; color: #fff; font-size: 14px; text-shadow: 2px 2px #000; z-index: 5; }
+
+        .xp-container { width: 100%; margin-bottom: 20px; }
+        .xp-bar { width: 100%; height: 14px; background: #1a1a1a; border: 1px solid #d4af37; border-radius: 7px; overflow: hidden; }
+        #xp-fill { width: 0%; height: 100%; background: linear-gradient(90deg, #ffd700, #ff8c00); transition: width 0.3s; }
+
+        #log { 
+            flex-grow: 1; width: 100%; background: rgba(0,0,0,0.5); border: 1px solid #444; 
+            padding: 10px; font-size: 13px; color: #eee; overflow-y: hidden; border-radius: 5px;
+        }
+
+        canvas { background: #121812; flex-grow: 1; cursor: crosshair; }
+    </style>
+</head>
+<body>
+
+<div id="ui-panel">
+    <div class="title-box"><h2>KINGDOM LEGEND</h2></div>
+    
+    <div class="orb-box">
+        <div class="orb"><div id="hp-fill" class="fill"></div><div class="orb-label">HEALTH</div></div>
+        <div class="orb"><div id="mp-fill" class="fill"></div><div class="orb-label">MANA</div></div>
+    </div>
+
+    <div class="xp-container">
+        <div style="margin-bottom: 5px;">Warrior Level: <span id="lvl">1</span></div>
+        <div class="xp-bar"><div id="xp-fill"></div></div>
+    </div>
+
+    <div style="width: 100%; font-size: 15px; line-height: 1.8; color: #f0e68c;">
+        💰 Gold: <span id="gold">0</span><br>
+        ⚔️ Active Wave: <span id="wave">1</span><br>
+        💀 Monsters Slain: <span id="kills">0</span>
+    </div>
+
+    <div id="log"></div>
+</div>
+
+<canvas id="game"></canvas>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const log = document.getElementById('log');
+
+function resize() {
+    canvas.width = window.innerWidth - 280;
+    canvas.height = window.innerHeight;
+}
+window.onresize = resize;
+resize();
+
+// --- HIGH QUALITY ASSETS (Pixel Art Style) ---
+const createImg = (svg) => {
+    const img = new Image();
+    img.src = 'data:image/svg+xml;base64,' + btoa(svg);
+    return img;
+};
+
+// Ksatria Detail (Zirah, Jubah, Pedang)
+const heroImg = createImg(`<svg width="60" height="60" viewBox="0 0 60 60" xmlns="http://www.w3.org/2000/svg">
+    <path d="M15 25 L45 25 L50 55 L10 55 Z" fill="#2c5282"/> <rect x="20" y="15" width="20" height="30" rx="5" fill="#a0aec0" stroke="#2d3748" stroke-width="2"/> <circle cx="30" cy="18" r="10" fill="#cbd5e0" stroke="#2d3748" stroke-width="2"/> <rect x="25" y="15" width="10" height="4" fill="#1a202c"/> <path d="M40 30 L55 10 L58 13 L43 33 Z" fill="#edf2f7" stroke="#2d3748"/> <rect x="38" y="28" width="8" height="3" transform="rotate(-45 38 28)" fill="#ecc94b"/> </svg>`);
+
+// Monster Bervariasi
+const monsterImgs = {
+    slime: createImg(`<svg width="40" height="40" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">
+        <path d="M5 35 Q5 10 20 10 T35 35 Q35 40 20 40 T5 35" fill="#48bb78" opacity="0.9"/>
+        <path d="M15 10 L18 4 L20 8 L22 4 L25 10" fill="#ecc94b"/> <circle cx="15" cy="25" r="2" fill="black"/><circle cx="25" cy="25" r="2" fill="black"/>
+    </svg>`),
+    skeleton: createImg(`<svg width="40" height="40" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">
+        <rect x="12" y="10" width="16" height="20" rx="5" fill="#edf2f7"/>
+        <rect x="15" y="30" width="3" height="10" fill="#edf2f7"/><rect x="22" y="30" width="3" height="10" fill="#edf2f7"/>
+        <circle cx="16" cy="18" r="2" fill="#e53e3e"/><circle cx="24" cy="18" r="2" fill="#e53e3e"/>
+    </svg>`),
+    orc: createImg(`<svg width="55" height="55" viewBox="0 0 55 55" xmlns="http://www.w3.org/2000/svg">
+        <path d="M10 50 L27 10 L45 50 Z" fill="#c53030" stroke="#742a2a" stroke-width="2"/>
+        <rect x="15" y="20" width="25" height="10" fill="#2d3748"/> <path d="M5 25 L15 20 L5 15 Z" fill="#edf2f7"/> <path d="M50 25 L40 20 L50 15 Z" fill="#edf2f7"/> </svg>`)
+};
+
+// State Game
+let player = { x: 300, y: 300, hp: 100, mp: 50, lvl: 1, xp: 0, gold: 0, kills: 0 };
+let enemies = [];
+let effects = [];
+let keys = {};
+let currentWave = 1;
+let slash = { active: false, timer: 0, angle: 0 };
+
+window.onkeydown = (e) => keys[e.key.toLowerCase()] = true;
+window.onkeyup = (e) => keys[e.key.toLowerCase()] = false;
+
+// Serangan Pedang (Klik Kiri)
+canvas.onmousedown = (e) => {
+    if (slash.active) return;
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    
+    slash.angle = Math.atan2(my - (player.y + 30), mx - (player.x + 30));
+    slash.active = true;
+    slash.timer = 12;
+
+    // Hit Logic
+    enemies.forEach(en => {
+        let dist = Math.hypot(player.x+30 - en.x, player.y+30 - en.y);
+        if (dist < 85) {
+            en.hp -= 40 + (player.lvl * 5);
+            effects.push({x: en.x, y: en.y, text: "CLANG!", life: 20});
+        }
+    });
+};
+
+function addLog(msg) {
+    const d = document.createElement('div');
+    d.style.marginBottom = "5px";
+    d.innerHTML = `<span style="color:#d4af37">⚔️</span> ${msg}`;
+    log.prepend(d);
+}
+
+function spawnWave() {
+    if(enemies.length === 0) {
+        addLog(`Wave ${currentWave} Dimulai!`);
+        for(let i=0; i < currentWave * 3; i++) {
+            let type = currentWave < 3 ? 'slime' : (Math.random() > 0.5 ? 'skeleton' : 'orc');
+            enemies.push({
+                x: Math.random() * canvas.width,
+                y: -100 - (Math.random() * 500),
+                type: type,
+                hp: type === 'orc' ? 120 : 50,
+                maxHp: type === 'orc' ? 120 : 50,
+                speed: type === 'skeleton' ? 2.5 : 1.3
+            });
+        }
+        currentWave++;
+        document.getElementById('wave').innerText = currentWave - 1;
+    }
+}
+
+function update() {
+    if(keys['w'] && player.y > 0) player.y -= 4.5;
+    if(keys['s'] && player.y < canvas.height - 60) player.y += 4.5;
+    if(keys['a'] && player.x > 0) player.x -= 4.5;
+    if(keys['d'] && player.x < canvas.width - 60) player.x += 4.5;
+
+    if(slash.active) {
+        slash.timer--;
+        if(slash.timer <= 0) slash.active = false;
+    }
+
+    if(player.mp < 50) player.mp += 0.08;
+
+    // Enemy Logic
+    for(let i = enemies.length - 1; i >= 0; i--) {
+        let en = enemies[i];
+        let angle = Math.atan2(player.y - en.y, player.x - en.x);
+        en.x += Math.cos(angle) * en.speed;
+        en.y += Math.sin(angle) * en.speed;
+
+        if(Math.hypot(player.x - en.x, player.y - en.y) < 35) {
+            player.hp -= 0.4;
+        }
+
+        if(en.hp <= 0) {
+            player.xp += 35;
+            player.gold += 15;
+            player.kills++;
+            enemies.splice(i, 1);
+        }
+    }
+
+    if(player.xp >= player.lvl * 120) {
+        player.lvl++; player.xp = 0; player.hp = 100;
+        addLog(`Level Up! Kamu semakin kuat.`);
+    }
+
+    // UI
+    document.getElementById('hp-fill').style.height = player.hp + "%";
+    document.getElementById('mp-fill').style.height = (player.mp * 2) + "%";
+    document.getElementById('xp-fill').style.width = (player.xp / (player.lvl * 120) * 100) + "%";
+    document.getElementById('lvl').innerText = player.lvl;
+    document.getElementById('gold').innerText = player.gold;
+    document.getElementById('kills').innerText = player.kills;
+
+    if(player.hp <= 0) { alert("KERUNTUHAN KERAJAAN!"); location.reload(); }
+    spawnWave();
+}
+
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Lantai Kastil Detail
+    for(let i=0; i<canvas.width; i+=80) {
+        for(let j=0; j<canvas.height; j+=80) {
+            ctx.strokeStyle = "#1d251d";
+            ctx.strokeRect(i, j, 80, 80);
+            ctx.fillStyle = "#161d16";
+            ctx.fillRect(i+2, j+2, 76, 76);
+        }
+    }
+
+    // Draw Slash Effect
+    if(slash.active) {
+        ctx.beginPath();
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.6)";
+        ctx.lineWidth = 8;
+        ctx.arc(player.x + 30, player.y + 30, 65, slash.angle - 1, slash.angle + 1);
+        ctx.stroke();
+    }
+
+    // Enemies
+    enemies.forEach(en => {
+        ctx.drawImage(monsterImgs[en.type], en.x, en.y, en.type === 'orc' ? 55 : 40, en.type === 'orc' ? 55 : 40);
+        ctx.fillStyle = "#000"; ctx.fillRect(en.x, en.y - 12, 40, 5);
+        ctx.fillStyle = "#e53e3e"; ctx.fillRect(en.x, en.y - 12, (en.hp/en.maxHp)*40, 5);
+    });
+
+    // Player
+    ctx.shadowBlur = 15; ctx.shadowColor = "rgba(0,0,0,0.5)";
+    ctx.drawImage(heroImg, player.x, player.y, 60, 60);
+    ctx.shadowBlur = 0;
+
+    // Effects (Combat Text)
+    effects.forEach((ef, i) => {
+        ctx.fillStyle = "#fff"; ctx.font = "bold 14px MedievalSharp";
+        ctx.fillText(ef.text, ef.x, ef.y - (20 - ef.life));
+        ef.life--;
+        if(ef.life <= 0) effects.splice(i, 1);
+    });
+}
+
+function loop() {
+    update(); draw(); requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>
